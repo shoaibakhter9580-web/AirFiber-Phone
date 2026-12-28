@@ -22,7 +22,8 @@ def find(label):
     for _ in range(4):
         screen = ui()
         matches = [node for node in screen.iter("node") if any(
-            node.get(attribute) == label for attribute in ("text", "content-desc", "hint")
+            node.get(attribute, "").casefold() == label.casefold()
+            for attribute in ("text", "content-desc", "hint")
         )]
         if matches:
             return matches[-1]
@@ -68,6 +69,7 @@ adb("shell", "am", "force-stop", PACKAGE)
 launch()
 tap("Contacts")
 find("No contacts with phone numbers")
+print("Home, contacts permission and contacts screen passed.", flush=True)
 tap("Keypad")
 tap("1")
 tap("2")
@@ -76,6 +78,7 @@ tap("Delete")
 find("12")
 tap("Call over Wi-Fi")
 find("Connect your SIP account before placing a call.")
+print("Keypad entry, delete and offline call guard passed.", flush=True)
 tap("SIP settings")
 find("SIP identity user")
 assert find("SIP password").get("password") == "true"
