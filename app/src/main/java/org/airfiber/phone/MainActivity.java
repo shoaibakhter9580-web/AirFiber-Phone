@@ -142,6 +142,14 @@ public final class MainActivity extends PhoneActivity {
         updateStatus();
     }
 
+    @Override protected void onResume() {
+        super.onResume();
+        if (VoiceService.instance == null && VoiceService.shouldReconnect(this)
+                && checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
+            connect();
+        }
+    }
+
     @Override protected void onStop() {
         VoiceService.observers.remove(voiceChanged);
         monitoring = false;
@@ -599,6 +607,7 @@ public final class MainActivity extends PhoneActivity {
         AlertDialog dialog = new AlertDialog.Builder(this).setTitle("SIP settings").setView(scroll)
                 .setNegativeButton("Cancel", null)
                 .setNeutralButton("Disconnect", (d, which) -> {
+                    VoiceService.rememberConnection(this, false);
                     stopService(new Intent(this, VoiceService.class));
                     VoiceService.status = "Disconnected";
                     updateStatus();
@@ -673,6 +682,7 @@ public final class MainActivity extends PhoneActivity {
         }
         try {
             startForegroundService(new Intent(this, VoiceService.class).setAction(VoiceService.CONNECT));
+            VoiceService.rememberConnection(this, true);
         } catch (RuntimeException unavailable) {
             toast("Could not start the SIP service.");
         }
