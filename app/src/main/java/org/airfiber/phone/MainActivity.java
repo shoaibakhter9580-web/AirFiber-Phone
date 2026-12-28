@@ -15,6 +15,7 @@ import android.os.Handler;
 import android.os.Looper;
 import android.provider.ContactsContract;
 import android.provider.Settings;
+import android.provider.CallLog;
 import android.text.Editable;
 import android.text.InputType;
 import android.text.TextWatcher;
@@ -111,7 +112,7 @@ public final class MainActivity extends PhoneActivity {
         search.setPadding(dp(17), 0, dp(17), 0);
         search.setBackground(shape(surface, 22));
         if (state != null) search.setText(state.getString("search", ""));
-        root.addView(search, new LinearLayout.LayoutParams(-1, dp(52)));
+        root.addView(search, 0, new LinearLayout.LayoutParams(-1, dp(52)));
         search.addTextChangedListener(watch(() -> {
             if (page != Page.CONTACTS) page = Page.CONTACTS;
             render();
@@ -138,6 +139,7 @@ public final class MainActivity extends PhoneActivity {
         VoiceService.observers.add(voiceChanged);
         monitoring = true;
         observeContacts();
+        observeHistory();
         loadData();
         updateStatus();
     }
@@ -157,6 +159,10 @@ public final class MainActivity extends PhoneActivity {
         if (observing) {
             getContentResolver().unregisterContentObserver(contactObserver);
             observing = false;
+        }
+        if (observingHistory) {
+            getContentResolver().unregisterContentObserver(historyObserver);
+            observingHistory = false;
         }
         super.onStop();
     }
@@ -185,6 +191,20 @@ public final class MainActivity extends PhoneActivity {
     private void scheduleReload() {
         main.removeCallbacks(reload);
         main.postDelayed(reload, 220);
+    }
+
+    private boolean observingHistory;
+    private final ContentObserver historyObserver = new ContentObserver(main) {
+        @Override public void onChange(boolean selfChange) { scheduleReload(); }
+    };
+
+    private void observeHistory() {
+        if (observingHistory || checkSelfPermission(Manifest.permission.READ_CALL_LOG)
+                != PackageManager.PERMISSION_GRANTED) return;
+        try {
+            getContentResolver().registerContentObserver(CallLog.Calls.CONTENT_URI, true, historyObserver);
+            observingHistory = true;
+        } catch (SecurityException ignored) { }
     }
 
     private void loadData() {
@@ -310,12 +330,25 @@ public final class MainActivity extends PhoneActivity {
         }
 
         heading(content, "Recent calls");
+        if (checkSelfPermission(Manifest.permission.READ_CALL_LOG) != PackageManager.PERMISSION_GRANTED) {
+            content.addView(action("Import phone recents", soft, accent,
+                    () -> requestPermissions(new String[]{Manifest.permission.READ_CALL_LOG}, 3)));
+        }
+        long lastDay = Long.MIN_VALUE;
         int count = 0;
         for (PhoneData.Entry item : history) {
             PhoneData.Contact contact = find(item.number());
             if (filter == Filter.MISSED && !item.direction().equals("Missed")) continue;
             if (filter == Filter.CONTACTS && contact == null) continue;
             if (filter == Filter.BLOCKED && !item.direction().equals("Blocked")) continue;
+            java.util.Calendar calendar = java.util.Calendar.getInstance();
+            calendar.setTimeInMillis(item.time());
+            long day = calendar.get(java.util.Calendar.YEAR) * 366L + calendar.get(java.util.Calendar.DAY_OF_YEAR);
+            if (day != lastDay) {
+                heading(content, DateUtils.isToday(item.time()) ? "Today"
+                        : DateUtils.formatDateTime(this, item.time(), DateUtils.FORMAT_SHOW_DATE));
+                lastDay = day;
+            }
             String date = DateUtils.getRelativeTimeSpanString(item.time(), System.currentTimeMillis(),
                     DateUtils.MINUTE_IN_MILLIS).toString();
             String label = contact == null ? item.number() : contact.name();
@@ -692,6 +725,9 @@ public final class MainActivity extends PhoneActivity {
         super.onRequestPermissionsResult(request, permissions, result);
         if (request == 1) {
             observeContacts();
+            loadData();
+        } else if (request == 3) {
+            observeHistory();
             loadData();
         } else if (request == 2) {
             connect();

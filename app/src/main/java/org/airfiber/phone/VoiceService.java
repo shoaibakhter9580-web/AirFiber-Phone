@@ -91,6 +91,20 @@ public final class VoiceService extends Service {
     private String[] dns = {};
     private boolean networkCallbackRegistered;
     private boolean online;
+    private long lastRegistrationRetry;
+    private boolean registrationFailed;
+    private final Runnable checkWifi = new Runnable() {
+        @Override public void run() {
+            refreshNetwork();
+            long now = android.os.SystemClock.elapsedRealtime();
+            if (registrationFailed && wifi != null && account != null && call == null
+                    && now - lastRegistrationRetry >= 30_000) {
+                lastRegistrationRetry = now;
+                core.refreshRegisters();
+            }
+            main.postDelayed(this, 10_000);
+        }
+    };
     private Ringtone ringtone;
 
     private Call call;
@@ -128,6 +142,8 @@ public final class VoiceService extends Service {
                                                       RegistrationState state, String message) {
             if (source != core || account == null || !account.equals(changed) || wifi == null) return;
             online = state == RegistrationState.Ok;
+            if (state == RegistrationState.Ok) registrationFailed = false;
+            else if (state == RegistrationState.Failed) registrationFailed = true;
             String label = switch (state) {
                 case Ok -> "Connected to SIP";
                 case Progress, Refreshing -> "Registering on Wi-Fi…";
@@ -262,6 +278,8 @@ public final class VoiceService extends Service {
                 networkCallbackRegistered = true;
             }
             refreshNetwork();
+            main.removeCallbacks(checkWifi);
+            main.postDelayed(checkWifi, 10_000);
         } catch (Exception | LinkageError failure) {
             stopWithStatus("Could not start SIP. Check or re-enter your account settings.");
         }
@@ -320,6 +338,7 @@ public final class VoiceService extends Service {
             return;
         }
         core.setNetworkReachable(true);
+        lastRegistrationRetry = android.os.SystemClock.elapsedRealtime();
         core.refreshRegisters();
     }
 
@@ -618,6 +637,7 @@ public final class VoiceService extends Service {
 
     @Override
     public void onDestroy() {
+        main.removeCallbacks(checkWifi);
         silence();
         if (networkCallbackRegistered) connectivity.unregisterNetworkCallback(networkCallback);
         if (call != null) completeCall(false, null);

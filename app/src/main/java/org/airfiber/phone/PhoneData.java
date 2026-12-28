@@ -11,6 +11,7 @@ import android.database.sqlite.SQLiteOpenHelper;
 import android.net.Uri;
 import android.provider.ContactsContract.CommonDataKinds.Phone;
 import android.provider.ContactsContract.PhoneLookup;
+import android.provider.CallLog;
 import android.telephony.PhoneNumberUtils;
 
 import java.util.ArrayList;
@@ -55,6 +56,27 @@ final class PhoneData extends SQLiteOpenHelper {
                 result.add(new Entry(cursor.getString(0), cursor.getString(1), cursor.getLong(2)));
             }
         }
+        if (context.checkSelfPermission(Manifest.permission.READ_CALL_LOG) == PackageManager.PERMISSION_GRANTED) {
+            try (Cursor cursor = context.getContentResolver().query(
+                    CallLog.Calls.CONTENT_URI.buildUpon().appendQueryParameter(CallLog.Calls.LIMIT_PARAM_KEY, "250").build(),
+                    new String[]{CallLog.Calls.NUMBER, CallLog.Calls.TYPE, CallLog.Calls.DATE},
+                    null, null, CallLog.Calls.DEFAULT_SORT_ORDER)) {
+                while (cursor != null && cursor.moveToNext()) {
+                    String number = cursor.getString(0);
+                    if (number == null || number.isEmpty()) continue;
+                    String direction = switch (cursor.getInt(1)) {
+                        case CallLog.Calls.MISSED_TYPE -> "Missed";
+                        case CallLog.Calls.OUTGOING_TYPE -> "Outgoing";
+                        case CallLog.Calls.BLOCKED_TYPE -> "Blocked";
+                        case CallLog.Calls.REJECTED_TYPE -> "Declined";
+                        case CallLog.Calls.INCOMING_TYPE -> "Incoming";
+                        default -> "Phone";
+                    };
+                    result.add(new Entry(number, direction, cursor.getLong(2)));
+                }
+            } catch (SecurityException ignored) { }
+        }
+        result.sort(java.util.Comparator.comparingLong(Entry::time).reversed());
         return result;
     }
 
