@@ -8,6 +8,7 @@ import android.app.PendingIntent;
 import android.app.Person;
 import android.app.Service;
 import android.content.Intent;
+import android.content.Context;
 import android.content.pm.PackageManager;
 import android.content.pm.ServiceInfo;
 import android.media.AudioAttributes;
@@ -61,6 +62,16 @@ public final class VoiceService extends Service {
     private static final int SERVICE_NOTICE = 21;
     private static final int CALL_NOTICE = 22;
     private static final String SDK_ROOT_CA = "org.linphone.core/share/linphone/rootca.pem";
+
+    static void rememberConnection(Context context, boolean connect) {
+        context.getSharedPreferences("voice-connection", MODE_PRIVATE)
+                .edit().putBoolean("resume", connect).apply();
+    }
+
+    static boolean shouldReconnect(Context context) {
+        return context.getSharedPreferences("voice-connection", MODE_PRIVATE)
+                .getBoolean("resume", false);
+    }
 
     static VoiceService instance;
     static String status = "Disconnected";
@@ -178,6 +189,7 @@ public final class VoiceService extends Service {
         }
         String action = intent.getAction();
         if (STOP.equals(action)) {
+            rememberConnection(this, false);
             endCall();
             stopSelf();
         } else if (intent.getIntExtra("callVersion", -1) == callVersion && ANSWER.equals(action)) {
