@@ -4,7 +4,7 @@ on:
   push:
     branches: [main]
 permissions:
-  contents: read
+  contents: write
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -22,3 +22,9 @@ jobs:
         with:
           name: AirFiber-Phone-debug
           path: app/build/outputs/apk/debug/app-debug.apk
+      - name: Publish prototype APK
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cp app/build/outputs/apk/debug/app-debug.apk AirFiber-Phone.apk
+          gh release create "prototype-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}" AirFiber-Phone.apk --target "$GITHUB_SHA" --title "AirFiber Phone prototype ${GITHUB_RUN_NUMBER}" --notes "Debug prototype: contacts and keypad only. SIP calling and DNS support not implemented." --prerelease
