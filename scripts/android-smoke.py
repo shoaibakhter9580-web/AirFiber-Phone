@@ -21,11 +21,11 @@ def find(label):
     screen = None
     for _ in range(4):
         screen = ui()
-        found = next((node for node in screen.iter("node") if any(
+        matches = [node for node in screen.iter("node") if any(
             node.get(attribute) == label for attribute in ("text", "content-desc", "hint")
-        )), None)
-        if found is not None:
-            return found
+        )]
+        if matches:
+            return matches[-1]
         time.sleep(1)
     print("Visible UI:", [(node.get("package"), node.get("text"), node.get("content-desc"))
                           for node in screen.iter("node")
