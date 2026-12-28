@@ -629,8 +629,12 @@ public final class MainActivity extends PhoneActivity {
         EditText input = new EditText(this);
         input.setInputType(InputType.TYPE_CLASS_TEXT
                 | (secret ? InputType.TYPE_TEXT_VARIATION_PASSWORD : InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS));
-        input.setContentDescription(label);
         input.setSingleLine();
+        input.setId(secret ? R.id.sip_password : View.generateViewId());
+        title.setLabelFor(input.getId());
+        if (secret) {
+            input.setTransformationMethod(android.text.method.PasswordTransformationMethod.getInstance());
+        }
         input.setText(content);
         input.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO);
         form.addView(input);

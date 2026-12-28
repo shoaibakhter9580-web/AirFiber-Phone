@@ -23,7 +23,7 @@ def find(label):
         screen = ui()
         matches = [node for node in screen.iter("node") if any(
             node.get(attribute, "").casefold() == label.casefold()
-            for attribute in ("text", "content-desc", "hint")
+            for attribute in ("text", "content-desc", "hint", "resource-id")
         )]
         if matches:
             return matches[-1]
@@ -81,5 +81,6 @@ find("Connect your SIP account before placing a call.")
 print("Keypad entry, delete and offline call guard passed.", flush=True)
 tap("SIP settings")
 find("SIP identity user")
-assert find("SIP password").get("password") == "true"
+password = find(f"{PACKAGE}:id/sip_password")
+assert password.get("password") == "true", "SIP password field must mask credentials"
 print("Installed and passed home, permission, contacts, keypad, offline call and SIP settings checks.")
