@@ -72,6 +72,7 @@ public final class MainActivity extends PhoneActivity {
     private LinearLayout body;
     private LinearLayout nav;
     private EditText search;
+    private LinearLayout searchBar;
     private EditText dialField;
 
     @Override
@@ -85,18 +86,16 @@ public final class MainActivity extends PhoneActivity {
             favoritesExpanded = state.getBoolean("favorites", true);
         }
         root = screen();
-        LinearLayout header = row();
-        TextView title = text("AirFiber Phone", 27, ink);
-        title.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
-        header.addView(title, new LinearLayout.LayoutParams(0, dp(62), 1));
-        header.addView(action("Settings", soft, accent, this::accountDialog));
-        root.addView(header);
-
         LinearLayout account = row();
-        account.setPadding(dp(12), 0, 0, 0);
-        account.setBackground(shape(surface, 18));
-        statusText = text("", 13, secondary);
-        account.addView(statusText, new LinearLayout.LayoutParams(0, dp(50), 1));
+        account.setPadding(dp(4), dp(6), 0, dp(6));
+        LinearLayout lineInfo = column();
+        TextView title = text("AirFiber Phone", 16, ink);
+        title.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
+        lineInfo.addView(title);
+        statusText = text("", 12, secondary);
+        statusText.setMaxLines(2);
+        lineInfo.addView(statusText);
+        account.addView(lineInfo, new LinearLayout.LayoutParams(0, -2, 1));
         callBadge = action("Open call", soft, accent, () -> startActivity(new Intent(this, CallActivity.class)));
         account.addView(callBadge);
         root.addView(account);
@@ -112,7 +111,14 @@ public final class MainActivity extends PhoneActivity {
         search.setPadding(dp(17), 0, dp(17), 0);
         search.setBackground(shape(surface, 22));
         if (state != null) search.setText(state.getString("search", ""));
-        root.addView(search, 0, new LinearLayout.LayoutParams(-1, dp(52)));
+        searchBar = row();
+        searchBar.setBackground(shape(surface, 24));
+        TextView menu = action("☰", surface, accent, this::lineSetup);
+        menu.setContentDescription("AirFiber line setup");
+        searchBar.addView(menu, new LinearLayout.LayoutParams(dp(50), dp(51)));
+        search.setPadding(dp(3), 0, dp(12), 0);
+        searchBar.addView(search, new LinearLayout.LayoutParams(0, dp(52), 1));
+        root.addView(searchBar, 0, new LinearLayout.LayoutParams(-1, dp(56)));
         search.addTextChangedListener(watch(() -> {
             if (page != Page.CONTACTS) page = Page.CONTACTS;
             render();
@@ -245,17 +251,34 @@ public final class MainActivity extends PhoneActivity {
     private void render() {
         body.removeAllViews();
         nav.removeAllViews();
-        search.setVisibility(page == Page.KEYPAD ? View.GONE : View.VISIBLE);
+        searchBar.setVisibility(page == Page.KEYPAD ? View.GONE : View.VISIBLE);
         for (Page tab : Page.values()) {
             String label = switch (tab) {
                 case HOME -> "Home";
                 case CONTACTS -> "Contacts";
                 case KEYPAD -> "Keypad";
             };
-            TextView item = action(label, page == tab ? soft : background,
-                    page == tab ? accent : secondary, () -> go(tab));
-            item.setSelected(page == tab);
-            weighted(nav, item);
+            LinearLayout destination = column();
+            destination.setGravity(Gravity.CENTER);
+            boolean active = page == tab;
+            String icon = switch (tab) {
+                case HOME -> "⌂";
+                case CONTACTS -> "◉";
+                case KEYPAD -> "⠿";
+            };
+            TextView symbol = text(icon, 23, active ? accent : secondary);
+            symbol.setGravity(Gravity.CENTER);
+            symbol.setBackground(shape(active ? soft : surface, 16));
+            destination.addView(symbol, new LinearLayout.LayoutParams(dp(57), dp(33)));
+            TextView caption = text(label, 12, active ? accent : secondary);
+            caption.setGravity(Gravity.CENTER);
+            destination.addView(caption, new LinearLayout.LayoutParams(-1, dp(22)));
+            View.OnClickListener open = view -> go(tab);
+            destination.setOnClickListener(open);
+            caption.setOnClickListener(open);
+            symbol.setOnClickListener(open);
+            destination.setSelected(active);
+            weighted(nav, destination);
         }
         switch (page) {
             case HOME -> home();
@@ -591,6 +614,40 @@ public final class MainActivity extends PhoneActivity {
         }
         if (!voice.hasCall()) voice.requestCall(number);
         startActivity(new Intent(this, CallActivity.class));
+    }
+
+    private void lineSetup() {
+        android.net.ConnectivityManager networks = getSystemService(android.net.ConnectivityManager.class);
+        boolean onWifi = false;
+        for (android.net.Network network : networks.getAllNetworks()) {
+            android.net.NetworkCapabilities capabilities = networks.getNetworkCapabilities(network);
+            if (capabilities != null && capabilities.hasTransport(
+                    android.net.NetworkCapabilities.TRANSPORT_WIFI)) {
+                onWifi = true;
+                break;
+            }
+        }
+        AlertDialog.Builder setup = new AlertDialog.Builder(this)
+                .setTitle("Set up your AirFiber line")
+                .setMessage(onWifi
+                        ? "Wi-Fi detected. This app needs a SIP profile provisioned for your line. Once the profile is saved, it can reconnect automatically."
+                        : "Connect to your home AirFiber Wi-Fi, then enter a SIP profile provisioned for your line.")
+                .setPositiveButton("SIP settings", (dialog, item) -> accountDialog())
+                .setNegativeButton("Close", null);
+        if (!onWifi) setup.setNeutralButton("Wi-Fi", (dialog, item) ->
+                startActivity(new Intent(Settings.ACTION_WIFI_SETTINGS)));
+        setup.show();
+    }
+
+    @Override public boolean dispatchKeyEvent(android.view.KeyEvent event) {
+        VoiceService voice = VoiceService.instance;
+        int code = event.getKeyCode();
+        if (voice != null && voice.isRinging() && (code == android.view.KeyEvent.KEYCODE_VOLUME_UP
+                || code == android.view.KeyEvent.KEYCODE_VOLUME_DOWN)) {
+            if (event.getAction() == android.view.KeyEvent.ACTION_DOWN) voice.silence();
+            return true;
+        }
+        return super.dispatchKeyEvent(event);
     }
 
     private void accountDialog() {
