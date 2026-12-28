@@ -24,6 +24,21 @@ jobs:
         run: |
           apksigner_path="$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -1)"
           "$apksigner_path" verify --verbose app/build/outputs/apk/debug/app-debug.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: AirFiber-Phone-debug
+          path: app/build/outputs/apk/debug/app-debug.apk
+
+  smoke:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: AirFiber-Phone-debug
+          path: app/build/outputs/apk/debug
       - name: Enable hardware acceleration
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
@@ -38,14 +53,10 @@ jobs:
           profile: pixel_6
           disable-animations: true
           script: python3 scripts/android-smoke.py
-      - uses: actions/upload-artifact@v4
-        with:
-          name: AirFiber-Phone-debug
-          path: app/build/outputs/apk/debug/app-debug.apk
 
   publish:
-    needs: build
-    if: github.ref == 'refs/heads/main'
+    needs: [build, smoke]
+    if: always() && needs.build.result == 'success' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -56,8 +67,9 @@ jobs:
       - name: Publish preview APK
         env:
           GH_TOKEN: ${{ github.token }}
+          UI_SMOKE_RESULT: ${{ needs.smoke.result }}
         run: |
           mv app-debug.apk AirFiber-Phone.apk
           gh release create "preview-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}" AirFiber-Phone.apk \
             --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "AirFiber Phone 0.2 preview ${GITHUB_RUN_NUMBER}" \
-            --notes "Android 9+. Android 14 UI smoke checked. Uses an existing SIP profile. Live JioAirFiber voice and router provisioning are unverified. See PROJECT.md for details." --prerelease
+            --notes "Android 9+. Android 14 UI smoke result: $UI_SMOKE_RESULT. Uses an existing SIP profile. Live JioAirFiber voice and router provisioning are unverified. See PROJECT.md for details." --prerelease

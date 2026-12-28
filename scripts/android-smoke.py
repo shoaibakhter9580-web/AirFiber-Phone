@@ -26,6 +26,13 @@ def find(label):
         )]
         if matches:
             return matches[-1]
+        if any("Pixel Launcher isn't responding" == node.get("text")
+               for node in screen.iter("node")):
+            close = next((node for node in screen.iter("node") if node.get("text") == "Close app"), None)
+            if close is not None:
+                tap_node(close)
+                launch()
+                continue
         time.sleep(1)
     print("Visible UI:", [(node.get("package"), node.get("text"), node.get("content-desc"))
                           for node in screen.iter("node")
@@ -34,9 +41,13 @@ def find(label):
     raise AssertionError(f"Could not find {label!r} in the app")
 
 
-def tap(label):
-    x1, y1, x2, y2 = map(int, re.findall(r"\d+", find(label).get("bounds", "")))
+def tap_node(node):
+    x1, y1, x2, y2 = map(int, re.findall(r"\d+", node.get("bounds", "")))
     adb("shell", "input", "tap", str((x1 + x2) // 2), str((y1 + y2) // 2))
+
+
+def tap(label):
+    tap_node(find(label))
 
 
 def launch():
@@ -45,6 +56,7 @@ def launch():
     print(adb("shell", "am", "start", "-W", "-n", f"{PACKAGE}/.MainActivity"), flush=True)
 
 
+adb("shell", "settings", "put", "secure", "anr_show_background", "0")
 adb("install", "-r", APK)
 launch()
 for label in ("AirFiber Phone", "Search contacts", "Favorites", "Recent calls"):
@@ -68,4 +80,3 @@ tap("SIP settings")
 find("SIP identity user")
 assert find("SIP password").get("password") == "true"
 print("Installed and passed home, permission, contacts, keypad, offline call and SIP settings checks.")
-

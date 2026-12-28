@@ -14,7 +14,7 @@ Your SIP profile is encrypted on the device using Android Keystore. Source build
 
 Automatic Jio OTP provisioning and credential renewal require a supported interface from the carrier. This preview uses existing authorized account settings. Some Jio device registrations are tied to the original client. Jio may also require AMR/AMR-WB codecs that are unavailable in the pinned public Linphone build. Check the audio codec list in settings after starting SIP.
 
-The build workflow signs a debug APK and runs UI smoke checks on Android 14 before creating a preview in Releases. The emulator checks cover installation, launch, contacts permission, keypad entry and deletion, the offline call guard, and the SIP settings UI. They do not check live Jio registration, two-way audio, AdGuard interoperability, or volume-key and lock-screen behavior on your handset. Android Telecom handles system ringtone-silencing requests from Android 10 onward. Either volume key silences the ringtone when the app's incoming-call screen is visible.
+The build workflow verifies the debug APK signature, runs UI smoke checks on Android 14, and publishes the signed preview with the recorded test result. The emulator checks cover installation, launch, contacts permission, keypad entry and deletion, the offline call guard, and the SIP settings UI. They do not check live Jio registration, two-way audio, AdGuard interoperability, or volume-key and lock-screen behavior on your handset. Android Telecom handles system ringtone-silencing requests from Android 10 onward. Either volume key silences the ringtone when the app's incoming-call screen is visible.
 
 ## Build and source
 
