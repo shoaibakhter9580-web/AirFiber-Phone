@@ -18,13 +18,19 @@ def ui():
 
 
 def find(label):
-    for _ in range(3):
-        found = next((node for node in ui().iter("node") if (
-            node.get("text") == label or node.get("content-desc") == label
+    screen = None
+    for _ in range(4):
+        screen = ui()
+        found = next((node for node in screen.iter("node") if any(
+            node.get(attribute) == label for attribute in ("text", "content-desc", "hint")
         )), None)
         if found is not None:
             return found
         time.sleep(1)
+    print("Visible UI:", [(node.get("package"), node.get("text"), node.get("content-desc"))
+                          for node in screen.iter("node")
+                          if node.get("text") or node.get("content-desc")])
+    print("Device crash log:", adb("logcat", "-b", "crash", "-d", "-t", "180"))
     raise AssertionError(f"Could not find {label!r} in the app")
 
 
@@ -33,15 +39,21 @@ def tap(label):
     adb("shell", "input", "tap", str((x1 + x2) // 2), str((y1 + y2) // 2))
 
 
+def launch():
+    adb("shell", "input", "keyevent", "KEYCODE_WAKEUP")
+    adb("shell", "wm", "dismiss-keyguard")
+    print(adb("shell", "am", "start", "-W", "-n", f"{PACKAGE}/.MainActivity"), flush=True)
+
+
 adb("install", "-r", APK)
-adb("shell", "am", "start", "-W", "-n", f"{PACKAGE}/.MainActivity")
+launch()
 for label in ("AirFiber Phone", "Search contacts", "Favorites", "Recent calls"):
     find(label)
 tap("Contacts")
 find("Allow contacts")
 adb("shell", "pm", "grant", PACKAGE, "android.permission.READ_CONTACTS")
 adb("shell", "am", "force-stop", PACKAGE)
-adb("shell", "am", "start", "-W", "-n", f"{PACKAGE}/.MainActivity")
+launch()
 tap("Contacts")
 find("No contacts with phone numbers")
 tap("Keypad")
@@ -56,3 +68,4 @@ tap("SIP settings")
 find("SIP identity user")
 assert find("SIP password").get("password") == "true"
 print("Installed and passed home, permission, contacts, keypad, offline call and SIP settings checks.")
+
