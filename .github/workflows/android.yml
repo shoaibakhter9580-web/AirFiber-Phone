@@ -4,10 +4,12 @@ on:
   push:
     branches: [main]
 permissions:
-  contents: write
+  contents: read
+
 jobs:
   build:
     runs-on: ubuntu-latest
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
@@ -18,13 +20,44 @@ jobs:
         with:
           gradle-version: '8.9'
       - run: gradle :app:assembleDebug
+      - name: Verify APK signature
+        run: |
+          apksigner_path="$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -1)"
+          "$apksigner_path" verify --verbose app/build/outputs/apk/debug/app-debug.apk
+      - name: Enable hardware acceleration
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Run Android 14 smoke checks
+        uses: ReactiveCircus/android-emulator-runner@324029e2f414c084d8b15ba075288885e74aef9c
+        with:
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          disable-animations: true
+          script: python3 scripts/android-smoke.py
       - uses: actions/upload-artifact@v4
         with:
           name: AirFiber-Phone-debug
           path: app/build/outputs/apk/debug/app-debug.apk
-      - name: Publish prototype APK
+
+  publish:
+    needs: build
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: AirFiber-Phone-debug
+      - name: Publish preview APK
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          cp app/build/outputs/apk/debug/app-debug.apk AirFiber-Phone.apk
-          gh release create "prototype-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}" AirFiber-Phone.apk --target "$GITHUB_SHA" --title "AirFiber Phone prototype ${GITHUB_RUN_NUMBER}" --notes "Debug prototype: contacts and keypad only. SIP calling and DNS support not implemented." --prerelease
+          mv app-debug.apk AirFiber-Phone.apk
+          gh release create "preview-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}" AirFiber-Phone.apk \
+            --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "AirFiber Phone 0.2 preview ${GITHUB_RUN_NUMBER}" \
+            --notes "Android 9+. Android 14 UI smoke checked. Uses an existing SIP profile. Live JioAirFiber voice and router provisioning are unverified. See PROJECT.md for details." --prerelease
